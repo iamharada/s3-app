@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Programming Learning Support System Using LLM</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.11/codemirror.min.css">
+  <style>
+    body { font-family: 'Inter', 'Noto Sans JP', sans-serif; }
+    .loader { border: 4px solid #f3f3f3; border-top: 4px solid #3498db; border-radius: 50%; width: 30px; height: 30px; animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #2d3748; color: #fff; padding: 10px 20px; border-radius: 8px; z-index: 1000; opacity: 0; transition: opacity .25s; }
+    .toast.show { opacity: 1; }
+    .advice-item { animation: fadeIn .35s forwards; opacity: 0; transform: translateY(2px); }
+    @keyframes fadeIn { to { opacity: 1; transform: translateY(0); } }
+    .cm-editor {
+      min-height: 24rem;
+      font-family: 'Fira Code', 'Noto Sans JP', monospace;
+      font-size: 14px;
+      border-radius: .375rem;
+      border: 1px solid #d1d5db;
+    }
+  </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+
+<div class="container mx-auto p-4 max-w-7xl">
+  <header class="mb-4">
+    <h1 class="text-2xl font-bold text-gray-700">Stepwise Refinement Process Support System</h1>
+  </header>
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <!-- Left: Coding Environment -->
+    <div class="bg-white p-4 rounded-lg shadow-md flex flex-col">
+      <h2 class="text-lg font-semibold mb-2 text-gray-600">Coding Environment</h2>
+      <div class="flex-grow flex flex-col">
+        <div id="code-editor-container" class="w-full flex-grow"></div>
+      </div>
+
+      <!-- Standard Input (for scanf) -->
+      <label for="stdin-input" class="block text-sm font-medium text-gray-700 mt-2">Standard Input</label>
+      <textarea id="stdin-input" class="w-full p-2 border rounded-md text-sm" rows="3" placeholder="Enter runtime input here (e.g., 5 10)"></textarea>
+
+      <!-- Compile / Run -->
+      <div class="mt-4 grid grid-cols-2 gap-2">
+        <button id="compile-code-btn" class="w-full bg-gray-400 text-white py-2 px-4 rounded-md hover:bg-gray-500 transition">Compile</button>
+        <button id="run-code-btn" class="w-full bg-gray-600 text-white py-2 px-4 rounded-md hover:bg-gray-700 transition">Run</button>
+      </div>
+
+      <!-- Compile Result -->
+      <div id="compile-result" class="mt-4 p-4 bg-gray-800 text-gray-100 rounded-lg hidden">
+        <h3 class="font-semibold text-gray-200 mb-2">Compile Result</h3>
+        <pre id="c-stdout" class="text-xs whitespace-pre-wrap break-words overflow-auto max-h-64"></pre>
+        <pre id="c-stderr" class="text-xs text-red-400 mt-2 whitespace-pre-wrap break-words overflow-auto max-h-64"></pre>
+      </div>
+
+      <!-- Execution Result -->
+      <div id="execution-result" class="mt-4 p-4 bg-gray-800 text-gray-100 rounded-lg hidden">
+        <h3 class="font-semibold text-gray-200 mb-2">Execution Result</h3>
+        <pre id="stdout" class="text-xs whitespace-pre-wrap break-words overflow-auto max-h-64"></pre>
+        <pre id="stderr" class="text-xs text-red-400 mt-2 whitespace-pre-wrap break-words overflow-auto max-h-64"></pre>
+      </div>
+    </div>
+
+    <!-- Right: Problem & AI HELP -->
+    <div class="flex flex-col gap-6">
+      <div class="bg-white p-4 rounded-lg shadow-md">
+        <h2 class="text-lg font-semibold mb-2 text-gray-600">Task (No.64)</h2>
+        <p id="problem-description" class="text-sm">
+          Write a program that takes an integer as input, calculates the sum of its divisors, and outputs the result.
+        </p>
+      </div>
+
+      <div class="bg-white p-4 rounded-lg shadow-md">
+        <h2 class="text-lg font-semibold mb-2 text-gray-600">Learning Process</h2>
+        <div id="learning-process" class="flex items-center justify-around text-sm">
+          <div class="process-step" data-step="understand_task">
+            <span class="bg-gray-200 text-gray-700 font-bold py-1 px-3 rounded-full">1. Understand</span>
+          </div>
+          <span class="text-gray-400 font-bold">&gt;</span>
+          <div class="process-step" data-step="process_overview process_detail coding">
+            <span class="bg-gray-200 text-gray-700 font-bold py-1 px-3 rounded-full">2. Plan & Implement</span>
+          </div>
+          <span class="text-gray-400 font-bold">&gt;</span>
+          <div class="process-step" data-step="verification">
+            <span class="bg-gray-200 text-gray-700 font-bold py-1 px-3 rounded-full">3. Verify</span>
+          </div>
+        </div>
+        <p class="text-center text-xs mt-2 text-gray-500">Current Phase: <span id="current-phase" class="font-semibold">---</span></p>
+      </div>
+
+      <div class="bg-white p-4 rounded-lg shadow-md">
+        <h2 class="text-lg font-semibold mb-2 text-gray-600">Processing Structure</h2>
+        <div id="processing-structure" class="text-sm space-y-1 h-24 overflow-y-auto">
+          <p class="text-gray-400">Press AI HELP to analyze the structure</p>
+        </div>
+      </div>
+
+      <div class="bg-white p-4 rounded-lg shadow-md">
+        <button id="ai-help-btn" class="w-full bg-gradient-to-r from-purple-500 to-indigo-600 text-white font-bold py-3 px-4 rounded-lg hover:from-purple-600 hover:to-indigo-700 transition shadow-lg">
+          AI HELP
+        </button>
+        <div id="ai-advice-container" class="mt-4 p-4 bg-purple-50 border-l-4 border-purple-400 rounded-r-lg hidden">
+          <h3 class="font-bold text-purple-800">Advice</h3>
+          <div id="advice-list" class="space-y-3 mt-2"></div>
+          <div class="mt-4 text-center">
+            <button id="show-next-advice-btn" class="bg-purple-600 text-white font-bold py-2 px-4 rounded-lg hidden hover:bg-purple-700 transition">
+              Show Next Advice
+            </button>
+          </div>
+        </div>
+        <div id="loader-container" class="mt-4 flex justify-center items-center hidden">
+          <div class="loader"></div>
+          <p class="ml-3 text-gray-500">AI is analyzing...</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast-notification" class="toast"></div>
+
+<!-- CodeMirror -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.11/codemirror.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.11/mode/clike/clike.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.11/addon/edit/matchbrackets.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.11/addon/selection/active-line.min.js"></script>
+
+<script>
+  /***********************
+   * 設定
+   ***********************/
+  const OPENAI_API_KEY = ""; // 開発用。※本番は必ずサーバ側に移してください
+  const MODEL = "gpt-5-mini";
+
+  /***********************
+   * CodeMirror 初期化
+   ***********************/
+  const initialCode = `#include <stdio.h>
+
+int main(void) {
+
+    return 0;
+}`;
+
+  const editor = CodeMirror(document.getElementById('code-editor-container'), {
+  value: initialCode,
+  mode: 'text/x-csrc',
+  lineNumbers: true,
+  matchBrackets: true,
+  styleActiveLine: true,
+  theme: 'default',
+  indentUnit: 4,        // インデント幅を4に設定
+  indentWithTabs: false, // 本物のタブ文字は使わない（スペースに置換）
+  smartIndent: true,
+  extraKeys: {
+    "Tab": function(cm) {
+      if (cm.somethingSelected()) {
+        cm.indentSelection("add"); // 選択範囲はインデント追加
+      } else {
+        cm.replaceSelection(" ".repeat(cm.getOption("indentUnit")));
+      }
+    },
+    "Shift-Tab": function(cm) {
+      cm.indentSelection("subtract"); // Shift+Tabでインデント削除
+    }
+  }
+});
+
+
+
+  /***********************
+   * DOM
+   ***********************/
+  const compileBtn = document.getElementById('compile-code-btn');
+  const runBtn = document.getElementById('run-code-btn');
+  const executionResultDiv = document.getElementById('execution-result');
+  const stdoutPre = document.getElementById('stdout');
+  const stderrPre = document.getElementById('stderr');
+  const compileResultDiv = document.getElementById('compile-result');
+  const cStdoutPre = document.getElementById('c-stdout');
+  const cStderrPre = document.getElementById('c-stderr');
+
+  const aiHelpBtn = document.getElementById('ai-help-btn');
+  const aiAdviceContainer = document.getElementById('ai-advice-container');
+  const adviceList = document.getElementById('advice-list');
+  const loaderContainer = document.getElementById('loader-container');
+  const processingStructure = document.getElementById('processing-structure');
+  const currentPhaseEl = document.getElementById('current-phase');
+  const problemDescription = document.getElementById('problem-description');
+
+  /***********************
+   * 初期状態：実行ボタン無効化
+   ***********************/
+  disableRun();
+
+  // コード編集で再コンパイル要求に戻す
+  editor.on('change', () => { disableRun(); });
+
+  function disableRun() {
+    runBtn.disabled = true;
+    runBtn.classList.add('opacity-50', 'cursor-not-allowed');
+  }
+  function enableRun() {
+    runBtn.disabled = false;
+    runBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+  }
+
+  /***********************
+   * Toast
+   ***********************/
+  function showToast(msg, type = 'info') {
+    const t = document.getElementById('toast-notification');
+    t.textContent = msg;
+    t.classList.add('show');
+    t.style.backgroundColor = (type === 'error') ? '#c53030' : '#2d3748';
+    setTimeout(() => t.classList.remove('show'), 2200);
+  }
+
+  /***********************
+   * コンパイルのみ
+   ***********************/
+  async function compileCode() {
+    const currentCode = editor.getValue();
+    compileResultDiv.classList.remove('hidden');
+    cStdoutPre.textContent = 'compile...';
+    cStderrPre.textContent = '';
+
+    try {
+      const resp = await fetch('/run-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ language: 'c', code: currentCode, stdin: '' })
+      });
+
+      if (!resp.ok) {
+        const errData = await resp.json().catch(() => ({}));
+        throw new Error(`HTTP ${resp.status}: ${errData?.error || 'failed to compile'}`);
+      }
+
+      const data = await resp.json();
+      const cOut = data.compile?.stdout || '(compile ok)';
+      const cErr = data.compile?.stderr || '';
+
+      cStdoutPre.textContent = cOut;
+      cStderrPre.textContent = cErr;
+
+      if (cErr && cErr.trim().length > 0) {
+        showToast('there is a compile error', 'error');
+        disableRun();
+      } else {
+        showToast('compile ok');
+        enableRun();
+      }
+    } catch (e) {
+      cStdoutPre.textContent = '';
+      cStderrPre.textContent = String(e.message || e);
+      showToast('there is a compile error', 'error');
+      disableRun();
+    }
+  }
+
+  /***********************
+   * 実行（コンパイル成功が前提）
+   ***********************/
+  async function runCode() {
+    if (runBtn.disabled) {
+      showToast('compile first', 'error');
+      return;
+    }
+
+    const currentCode = editor.getValue();
+    const stdinValue = (document.getElementById('stdin-input')?.value ?? '');
+
+    compileResultDiv.classList.remove('hidden');
+    executionResultDiv.classList.remove('hidden');
+    stdoutPre.textContent = 'compile...';
+    stderrPre.textContent = '';
+
+    try {
+      const resp = await fetch('/run-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ language: 'c', code: currentCode, stdin: stdinValue })
+      });
+
+      if (!resp.ok) {
+        const errData = await resp.json().catch(() => ({}));
+        throw new Error(`HTTP ${resp.status}: ${errData?.error || 'failed to run'}`);
+      }
+
+      const data = await resp.json();
+
+      // 念のためコンパイル結果も反映
+      cStdoutPre.textContent = data.compile?.stdout || '(compile ok)';
+      cStderrPre.textContent = data.compile?.stderr || '';
+
+      // 実行結果
+      stdoutPre.textContent = data.run?.stdout || '(output is empty)';
+      stderrPre.textContent = data.run?.stderr || '';
+
+      showToast('run ok');
+    } catch (e) {
+      stderrPre.textContent = String(e.message || e);
+      showToast('error occurred', 'error');
+    }
+  }
+
+  /***********************
+   * AI HELP（構造化出力を厳格化）
+   ***********************/
+  aiHelpBtn.addEventListener('click', getAIAdvice);
+
+  // スキーマ（期待構造）
+  const AdviceSchema = {
+    estimated_stage: ['understand_task','process_overview','process_detail','coding','verification'],
+    processing_structure: { // array of {level:int>=1, text:str, status: enum}
+      status: ['done','in_progress','todo']
+    }
+  };
+
+  function buildPrompt(problem, studentCode) {
+    // 初出のコードの思想を踏襲しつつ、より厳密に
+    return `
+You are a specialized AI tutor supporting novice programmers.
+Give advice in a clear, concise way that beginners can understand.
+Avoid heavy jargon; include concrete examples when helpful.
+Do not provide full code solutions—guide the learner to think and solve on their own.
+Based on the learner’s current understanding, return the following in JSON:
+estimated_stage — one of:
+understand_task (understanding the problem)
+process_overview (high-level design / outline)
+process_detail (detailing the steps)
+coding (specifying conditions/operations and implementing them)
+verification (code verification / testing)
+This is your estimate of the learner’s current stage.
+processing_structure — a nested representation inferred only from the learner’s code comments/structure.
+Each item must include:
+level (integer ≥ 1; nesting depth; parallel items share the same level)
+text (concise description of that step)
+status (done | in_progress | todo)
+Also provide advice that becomes progressively more specific from level 1 → 3. Do not jump straight to a complete code solution.
+Respond in English and follow this JSON schema exactly:
+
+{
+  "estimated_stage": "understand_task | process_overview | process_detail | coding | verification",
+  "processing_structure": [
+    { "level": 1, "text": "...", "status": "done | in_progress | todo" }
+  ],
+  "advice": [
+    { "level": 1, "text": "..." },
+    { "level": 2, "text": "..." },
+    { "level": 3, "text": "..." }
+  ]
+}
+
+
+Constraints
+level ≥ 1. Use the same level for parallel siblings.
+processing_structure must be extracted only from existing comments/structure—do not invent steps.
+advice should scaffold: level 1 = strategic direction, level 2 = intermediate hint, level 3 = near-actionable nudge (but not full solution).
+【problem】
+${problem}
+
+【code(c)】
+\`\`\`c
+${studentCode}
+\`\`\`
+    `.trim();
+  }
+
+  async function getAIAdvice() {
+    const studentCode = editor.getValue();
+    const problem = problemDescription.innerText;
+
+    if (!OPENAI_API_KEY || OPENAI_API_KEY.includes('here')) {
+      showToast('OPENAI_API_KEY is not set', 'error');
+      return;
+    }
+
+    loaderContainer.classList.remove('hidden');
+    aiAdviceContainer.classList.add('hidden');
+    aiHelpBtn.disabled = true;
+    aiHelpBtn.classList.add('opacity-50','cursor-not-allowed');
+
+    try {
+      const payload = {
+        model: MODEL,
+        messages: [{ role: "user", content: buildPrompt(problem, studentCode) }],
+        response_format: { type: "json_object" }
+      };
+
+      const resp = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${OPENAI_API_KEY}`
+        },
+        body: JSON.stringify(payload)
+      });
+
+      if (!resp.ok) {
+        const e = await resp.json().catch(()=>({}));
+        throw new Error(`OpenAI API Error ${resp.status}: ${e?.error?.message || 'unknown'}`);
+      }
+
+      const j = await resp.json();
+      const content = j?.choices?.[0]?.message?.content;
+      if (!content) throw new Error("空の応答");
+
+      const data = safeParseJSON(content);
+      validateAdvice(data); // スキーマ検証（失敗時は例外）
+
+      // UI 反映
+      renderAdvice(data.advice || []);
+      renderProcessingStructure(data.processing_structure || []);
+      currentPhaseEl.textContent = data.estimated_stage || '---';
+      updateProcessVisualizer(data.estimated_stage);
+      aiAdviceContainer.classList.remove('hidden');
+      showToast('update ok');
+    } catch (err) {
+      console.error(err);
+      showToast(`AI HELP error: ${String(err.message || err)}`, 'error');
+    } finally {
+      loaderContainer.classList.add('hidden');
+      aiHelpBtn.disabled = false;
+      aiHelpBtn.classList.remove('opacity-50','cursor-not-allowed');
+    }
+  }
+
+  // JSONパース（ゆるやかな救済：先頭/末尾にゴミがあっても抽出）
+  function safeParseJSON(s) {
+    try { return JSON.parse(s); } catch (_) {}
+    const m = s.match(/\{[\s\S]*\}$/);
+    if (m) { try { return JSON.parse(m[0]); } catch (_) {} }
+    throw new Error('JSONパースに失敗しました');
+  }
+
+  // バリデーション（欠落・型不一致は例外）
+  function validateAdvice(d) {
+    if (!d || typeof d !== 'object') throw new Error('JSON is empty');
+    if (!AdviceSchema.estimated_stage.includes(d.estimated_stage)) {
+      throw new Error('estimated_stage is out of schema');
+    }
+    if (!Array.isArray(d.processing_structure)) throw new Error('processing_structure is not an array');
+    d.processing_structure.forEach((it, idx) => {
+      if (typeof it.level !== 'number' || it.level < 1) throw new Error(`processing_structure[${idx}].level が不正`);
+      if (typeof it.text !== 'string' || !it.text.trim()) throw new Error(`processing_structure[${idx}].text が不正`);
+      if (!AdviceSchema.processing_structure.status.includes(it.status)) throw new Error(`processing_structure[${idx}].status is invalid`);
+    });
+    if (!Array.isArray(d.advice) || d.advice.length === 0) throw new Error('advice is not a non-empty array');
+    d.advice.forEach((a, i) => {
+      if (typeof a.level !== 'number' || a.level < 1) throw new Error(`advice[${i}].level is invalid`);
+      if (typeof a.text !== 'string' || !a.text.trim()) throw new Error(`advice[${i}].text is invalid`);
+    });
+  }
+
+  function renderAdvice(list) {
+    const adviceList = document.getElementById('advice-list');
+    const nextBtn = document.getElementById('show-next-advice-btn');
+    adviceList.innerHTML = '';
+    let i = 0;
+    function addOne(idx) {
+      const h = list[idx];
+      const div = document.createElement('div');
+      div.className = 'advice-item p-3 border rounded-lg bg-white shadow-sm';
+      div.innerHTML = `<p class="text-xs font-bold text-gray-500">Level ${h.level}</p><p class="text-sm text-purple-700 mt-1">${h.text}</p>`;
+      adviceList.appendChild(div);
+    }
+    if (list.length) {
+      addOne(0);
+      i = 1;
+      nextBtn.classList.toggle('hidden', i >= list.length);
+      nextBtn.onclick = () => {
+        if (i < list.length) addOne(i++);
+        nextBtn.classList.toggle('hidden', i >= list.length);
+      };
+    } else {
+      adviceList.innerHTML = '<p class="text-purple-700">The advice could not be retrieved.</p>';
+      nextBtn.classList.add('hidden');
+    }
+  }
+
+  function renderProcessingStructure(structure) {
+  const root = document.getElementById('processing-structure');
+  root.innerHTML = '';
+  if (!structure || !structure.length) {
+    root.innerHTML = '<p class="text-gray-400">The structure could not be extracted.</p>';
+    return;
+  }
+
+  structure.forEach(item => {
+    const div = document.createElement('div');
+    div.className = 'flex items-center';
+    div.style.paddingLeft = `${(item.level - 1) * 20}px`;
+
+    let icon = '';
+    let textClass = 'text-gray-800';
+
+    switch (item.status) {
+      case 'done':
+        icon = '<svg class="w-4 h-4 text-green-500 mr-2 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"></path></svg>';
+        textClass = 'text-gray-400 line-through';
+        break;
+      case 'in_progress':
+        icon = '<svg class="w-4 h-4 text-blue-500 mr-2 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path d="M10 12a2 2 0 100-4 2 2 0 000 4z"></path><path fill-rule="evenodd" d="M.458 10C1.732 5.943 5.522 3 10 3s8.268 2.943 9.542 7c-1.274 4.057-5.022 7-9.542 7S1.732 14.057.458 10zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clip-rule="evenodd"></path></svg>';
+        textClass = 'text-blue-600 font-semibold';
+        break;
+      default:
+        icon = '<svg class="w-4 h-4 text-gray-400 mr-2 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>';
+        break;
+    }
+
+    div.innerHTML = `${icon}<span class="${textClass}">${escapeHtml(item.text)}</span>`;
+    root.appendChild(div);
+  });
+}
+
+  function escapeHtml(s) {
+    return String(s)
+      .replaceAll('&','&amp;').replaceAll('<','&lt;')
+      .replaceAll('>','&gt;').replaceAll('"','&quot;')
+      .replaceAll("'",'&#39;');
+  }
+
+  const learningProcess = document.getElementById('learning-process');
+
+    function updateProcessVisualizer(stage) {
+    const steps = learningProcess.querySelectorAll('.process-step');
+    steps.forEach(step => {
+        const span = step.querySelector('span');
+        const names = step.dataset.step; // "課題の理解" などを含む文字列
+        span.classList.remove('bg-blue-500','text-white');
+        span.classList.add('bg-gray-200','text-gray-700');
+        if (stage && names.includes(stage)) {
+        span.classList.add('bg-blue-500','text-white');
+        span.classList.remove('bg-gray-200','text-gray-700');
+        }
+    });
+    }
+
+  /***********************
+   * イベント
+   ***********************/
+  compileBtn.addEventListener('click', compileCode);
+  runBtn.addEventListener('click', runCode);
+</script>
+
+</body>
+</html>
